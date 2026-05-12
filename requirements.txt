@@ -1,0 +1,11 @@
+# AI Model Monitor - Python Dependencies
+
+# GUI 框架
+pywebview>=5.0
+
+# 系统托盘（Windows/macOS 自带，Linux 需要）
+pystray>=0.19.0
+Pillow>=10.0.0
+
+# 打包工具（仅开发环境）
+# pyinstaller>=6.0.0

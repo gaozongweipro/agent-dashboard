@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Model Monitor - 模型余额监控</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- 顶部导航 -->
+    <header class="header">
+        <div class="header-left">
+            <h1>🤖 AI Model Monitor</h1>
+            <span class="subtitle">多平台模型余额监控中心</span>
+        </div>
+        <div class="header-right">
+            <button class="btn btn-add" onclick="showAddPlatform()" id="btnAddPlatform">
+                ➕ 添加平台
+            </button>
+            <button class="btn btn-refresh" onclick="checkAll()" id="btnCheckAll">
+                🔄 刷新全部
+            </button>
+            <button class="btn btn-settings" onclick="showSettings()">⚙️ 设置</button>
+        </div>
+    </header>
+
+    <!-- 主体内容 -->
+    <main class="container">
+        <!-- 空状态提示 -->
+        <div id="emptyState" class="empty-state" style="display:none;">
+            <div class="empty-icon">📋</div>
+            <h2>尚未配置任何监控节点</h2>
+            <p>请点击下方按钮添加您的第一个 AI 模型平台，录入 API Key 后即可开始监控。</p>
+            <button class="btn btn-primary btn-lg" onclick="showAddPlatform()">
+                ➕ 添加平台
+            </button>
+        </div>
+
+        <!-- 已配置平台卡片 -->
+        <div id="platformGrid" class="platform-grid"></div>
+    </main>
+
+    <!-- 配置面板：添加/编辑平台 -->
+    <div id="configModal" class="modal" style="display:none;">
+        <div class="modal-overlay" onclick="closeModal('configModal')"></div>
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="configModalTitle">添加平台</h2>
+                <button class="btn-close" onclick="closeModal('configModal')">✕</button>
+            </div>
+            <div class="modal-body">
+                <!-- 快捷选择（新增时） -->
+                <div id="quickSelect" class="quick-select">
+                    <label class="form-label">快速选择平台</label>
+                    <div class="platform-presets" id="platformPresets"></div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">平台 ID</label>
+                    <input type="text" class="form-input" id="cfg_id" placeholder="例如: deepseek, glm, custom_1">
+                    <span class="form-hint">唯一标识，创建后不可修改</span>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">显示名称</label>
+                    <input type="text" class="form-input" id="cfg_name" placeholder="例如: DeepSeek">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">图标 Emoji</label>
+                    <input type="text" class="form-input" id="cfg_icon" placeholder="例如: 🔵" maxlength="4">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">API Key <span class="required">*</span></label>
+                    <input type="password" class="form-input" id="cfg_apikey" placeholder="输入您的 API Key">
+                    <button class="btn btn-sm btn-toggle" onclick="togglePassword('cfg_apikey')">👁️ 显示</button>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Base URL</label>
+                    <input type="text" class="form-input" id="cfg_baseurl" placeholder="例如: https://api.deepseek.com">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">描述</label>
+                    <input type="text" class="form-input" id="cfg_desc" placeholder="平台简介">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">启用监控</label>
+                    <label class="switch">
+                        <input type="checkbox" id="cfg_enabled" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">控制台链接</label>
+                    <input type="text" class="form-input" id="cfg_console" placeholder="控制台URL，用于快捷跳转">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="closeModal('configModal')">取消</button>
+                <button class="btn btn-primary" onclick="savePlatform()">💾 保存</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 设置面板 -->
+    <div id="settingsModal" class="modal" style="display:none;">
+        <div class="modal-overlay" onclick="closeModal('settingsModal')"></div>
+        <div class="modal-content modal-sm">
+            <div class="modal-header">
+                <h2>⚙️ 设置</h2>
+                <button class="btn-close" onclick="closeModal('settingsModal')">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label class="form-label">自动刷新间隔 (秒)</label>
+                    <input type="number" class="form-input" id="set_interval" min="60" step="60" value="300">
+                    <span class="form-hint">最小 60 秒，0 表示关闭自动刷新</span>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">主题</label>
+                    <select class="form-input" id="set_theme">
+                        <option value="dark">🌙 深色</option>
+                        <option value="light">☀️ 浅色</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-danger" onclick="exportConfig()">📤 导出配置</button>
+                <button class="btn btn-secondary" onclick="closeModal('settingsModal')">取消</button>
+                <button class="btn btn-primary" onclick="saveSettings()">💾 保存</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- API详情面板 -->
+    <div id="detailModal" class="modal" style="display:none;">
+        <div class="modal-overlay" onclick="closeModal('detailModal')"></div>
+        <div class="modal-content modal-lg">
+            <div class="modal-header">
+                <h2 id="detailTitle">平台详情</h2>
+                <button class="btn-close" onclick="closeModal('detailModal')">✕</button>
+            </div>
+            <div class="modal-body" id="detailBody"></div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="closeModal('detailModal')">关闭</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast 通知 -->
+    <div id="toastContainer" class="toast-container"></div>
+
+    <script src="app.js"></script>
+</body>
+</html>
