@@ -1,0 +1,326 @@
+{
+  "records": [
+    {
+      "platform": "deepseek",
+      "model": "balance_check",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost": 0,
+      "status": "success",
+      "note": "余额查询: 10.13",
+      "timestamp": "2026-05-12T11:24:38.942544",
+      "date": "2026-05-12",
+      "hour": "11:00"
+    },
+    {
+      "platform": "mimo_token_plan",
+      "model": "balance_check",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost": 0,
+      "status": "success",
+      "note": "余额查询: N/A",
+      "timestamp": "2026-05-12T11:24:45.161631",
+      "date": "2026-05-12",
+      "hour": "11:00"
+    },
+    {
+      "platform": "deepseek",
+      "model": "balance_check",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost": 0,
+      "status": "success",
+      "note": "余额查询 (api_key): 6.81",
+      "timestamp": "2026-05-12T13:22:42.812250",
+      "date": "2026-05-12",
+      "hour": "13:00"
+    },
+    {
+      "platform": "glm",
+      "model": "balance_check",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost": 0,
+      "status": "success",
+      "note": "余额查询 (cookie): 0.0",
+      "timestamp": "2026-05-12T13:47:32.514523",
+      "date": "2026-05-12",
+      "hour": "13:00"
+    },
+    {
+      "platform": "glm",
+      "model": "balance_check",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost": 0,
+      "status": "success",
+      "note": "余额查询 (cookie): 0.0",
+      "timestamp": "2026-05-12T15:25:24.158453",
+      "date": "2026-05-12",
+      "hour": "15:00"
+    },
+    {
+      "platform": "mimo_token_plan",
+      "model": "balance_check",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost": 0,
+      "status": "success",
+      "note": "余额查询 (cookie): N/A",
+      "timestamp": "2026-05-12T17:56:12.084367",
+      "date": "2026-05-12",
+      "hour": "17:00"
+    },
+    {
+      "platform": "mimo_token_plan",
+      "model": "balance_check",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost": 0,
+      "status": "success",
+      "note": "余额查询 (cookie): N/A",
+      "timestamp": "2026-05-12T17:56:38.737055",
+      "date": "2026-05-12",
+      "hour": "17:00"
+    },
+    {
+      "platform": "mimo",
+      "model": "balance_check",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost": 0,
+      "status": "success",
+      "note": "余额查询 (cookie): 95839112",
+      "timestamp": "2026-05-12T21:57:56.654683",
+      "date": "2026-05-12",
+      "hour": "21:00"
+    },
+    {
+      "platform": "mimo",
+      "model": "balance_check",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost": 0,
+      "status": "success",
+      "note": "余额查询 (cookie): 95434517",
+      "timestamp": "2026-05-12T22:03:29.213143",
+      "date": "2026-05-12",
+      "hour": "22:00"
+    },
+    {
+      "platform": "mimo_token_plan",
+      "model": "balance_check",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost": 0,
+      "status": "success",
+      "note": "余额查询 (cookie): 95105428",
+      "timestamp": "2026-05-12T22:08:38.145087",
+      "date": "2026-05-12",
+      "hour": "22:00"
+    },
+    {
+      "platform": "mimo_token_plan",
+      "model": "balance_check",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost": 0,
+      "status": "success",
+      "note": "余额查询 (cookie): 89139995",
+      "timestamp": "2026-05-13T00:19:28.896240",
+      "date": "2026-05-13",
+      "hour": "00:00"
+    },
+    {
+      "platform": "deepseek",
+      "model": "balance_check",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost": 0,
+      "status": "success",
+      "note": "余额查询 (cookie): 0",
+      "timestamp": "2026-05-13T00:20:30.679748",
+      "date": "2026-05-13",
+      "hour": "00:00"
+    },
+    {
+      "platform": "mimo",
+      "model": "balance_check",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost": 0,
+      "status": "success",
+      "note": "余额查询 (cookie): 99.0",
+      "timestamp": "2026-05-13T00:21:43.747082",
+      "date": "2026-05-13",
+      "hour": "00:00"
+    },
+    {
+      "platform": "deepseek",
+      "model": "balance_check",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost": 0,
+      "status": "success",
+      "note": "余额查询 (cookie): 0",
+      "timestamp": "2026-05-13T00:23:42.409365",
+      "date": "2026-05-13",
+      "hour": "00:00"
+    },
+    {
+      "platform": "deepseek",
+      "model": "balance_check",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost": 0,
+      "status": "success",
+      "note": "余额查询 (cookie): 0",
+      "timestamp": "2026-05-13T00:24:27.280098",
+      "date": "2026-05-13",
+      "hour": "00:00"
+    },
+    {
+      "platform": "deepseek",
+      "model": "balance_check",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost": 0,
+      "status": "success",
+      "note": "余额查询 (cookie): 0",
+      "timestamp": "2026-05-13T00:25:11.949430",
+      "date": "2026-05-13",
+      "hour": "00:00"
+    },
+    {
+      "platform": "deepseek",
+      "model": "balance_check",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost": 0,
+      "status": "success",
+      "note": "余额查询 (api_key): 0",
+      "timestamp": "2026-05-13T00:38:24.421604",
+      "date": "2026-05-13",
+      "hour": "00:00"
+    }
+  ],
+  "daily_stats": {
+    "2026-05-12": {
+      "total_requests": 10,
+      "total_input_tokens": 0,
+      "total_output_tokens": 0,
+      "total_cost": 0,
+      "platforms": {
+        "deepseek": {
+          "requests": 2,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost": 0
+        },
+        "mimo_token_plan": {
+          "requests": 4,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost": 0
+        },
+        "glm": {
+          "requests": 2,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost": 0
+        },
+        "mimo": {
+          "requests": 2,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost": 0
+        }
+      }
+    },
+    "2026-05-13": {
+      "total_requests": 7,
+      "total_input_tokens": 0,
+      "total_output_tokens": 0,
+      "total_cost": 0,
+      "platforms": {
+        "mimo_token_plan": {
+          "requests": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost": 0
+        },
+        "deepseek": {
+          "requests": 5,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost": 0
+        },
+        "mimo": {
+          "requests": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost": 0
+        }
+      }
+    }
+  },
+  "platform_stats": {
+    "deepseek": {
+      "total_requests": 7,
+      "total_input_tokens": 0,
+      "total_output_tokens": 0,
+      "total_cost": 0,
+      "models": {
+        "balance_check": {
+          "requests": 7,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost": 0
+        }
+      }
+    },
+    "mimo_token_plan": {
+      "total_requests": 5,
+      "total_input_tokens": 0,
+      "total_output_tokens": 0,
+      "total_cost": 0,
+      "models": {
+        "balance_check": {
+          "requests": 5,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost": 0
+        }
+      }
+    },
+    "glm": {
+      "total_requests": 2,
+      "total_input_tokens": 0,
+      "total_output_tokens": 0,
+      "total_cost": 0,
+      "models": {
+        "balance_check": {
+          "requests": 2,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost": 0
+        }
+      }
+    },
+    "mimo": {
+      "total_requests": 3,
+      "total_input_tokens": 0,
+      "total_output_tokens": 0,
+      "total_cost": 0,
+      "models": {
+        "balance_check": {
+          "requests": 3,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost": 0
+        }
+      }
+    }
+  }
+}

@@ -1,5 +1,18 @@
 {
-  "platforms": {},
+  "platforms": {
+    "glm": {
+      "name": "GLM (智谱AI)",
+      "type": "glm",
+      "enabled": true,
+      "api_key": "",
+      "auth_type": "cookie",
+      "cookie": "sensorsdata2015jssdkchannel=%7B%22prop%22%3A%7B%22_sa_channel_landing_url%22%3A%22%22%7D%7D; sajssdk_2015_cross_new_user=1; 605ea18895037d16=T5Rs9sCqsTu7Ye0j44PUhm1G2Ni8uq%2BUi8fJ0ajjR7iMX3XE0JW4cBR2TOewRFSQgejNw8E0hBzVBw5Q8qOjEAMgVF5L40RkgtvgvPuk%2FIGjEtPmmQaXQTwcSyRaGZvucbD6K4SrypC5Bx%2B9I1mpECdiM%2BqCo6FGNPdchH40d06BquVUaoXDkNDYLkDesKjPjADaOEYDexstDjX3hU7Tyu6kGBXQmoOR2WQ5x5PqauFcj%2F1ge%2Fvc797R%2BdKhp46A6jRGR4egBz4Tt8XKJAdeUg3D3Y4EoGrXdX%2FFBPePwUEWZh9rxd0UaA%3D%3D; bigmodel_token_production=eyJhbGciOiJIUzUxMiJ9.eyJ1c2VyX3R5cGUiOiJQRVJTT05BTCIsInVzZXJfY2hhbm5lbCI6IldFQ0hBVF9PUEVOIiwidXNlcl9pZCI6NTg0NjY5NCwidXNlcl9rZXkiOiI0YWQ1ZTFlMi02NTMzLTRhZjQtYWQ5Ny1iZjU1MWRkMTYyNTAiLCJjdXN0b21lcl9pZCI6IjYyMDkxNzY4ODk2MjYxMTEwIiwidXNlcm5hbWUiOiJjemZqbm42NiJ9.BmvI-ERRtbTfESK5h-J_y41qWdw0EUYQRlHknBMGAKwpwuV5ALvW7ve3-XL4L0It97GVAEvv99EwGr2V5r_PZQ; sensorsdata2015jssdkcross=%7B%22distinct_id%22%3A%2262091768896261110%22%2C%22first_id%22%3A%2219e1a4cd19922e5-03006be0d10395-26061e51-2073600-19e1a4cd19a1670%22%2C%22props%22%3A%7B%22%24latest_traffic_source_type%22%3A%22%E5%BC%95%E8%8D%90%E6%B5%81%E9%87%8F%22%2C%22%24latest_search_keyword%22%3A%22%E6%9C%AA%E5%8F%96%E5%88%B0%E5%80%BC%22%2C%22%24latest_referrer%22%3A%22http%3A%2F%2F127.0.0.1%3A9120%2F%22%7D%2C%22identities%22%3A%22eyIkaWRlbnRpdHlfY29va2llX2lkIjoiMTllMWE0Y2QxOTkyMmU1LTAzMDA2YmUwZDEwMzk1LTI2MDYxZTUxLTIwNzM2MDAtMTllMWE0Y2QxOWExNjcwIiwiJGlkZW50aXR5X2xvZ2luX2lkIjoiNjIwOTE3Njg4OTYyNjExMTAifQ%3D%3D%22%2C%22history_login_id%22%3A%7B%22name%22%3A%22%24identity_login_id%22%2C%22value%22%3A%2262091768896261110%22%7D%7D; ssxmod_itna=1-Wqmx9D0iYQqGwxeKYKitGRIrD=G2SDm1x4BP01HD_xQ5Y08D6iDB4ulmTge0=MtqK7jrYh=YYOGDEoDBkRDbHDBKQDax73b09BBBeqMiQBOuoe9aORR3dC_Adu3qfesbTKQ2kEZmyYCI9KU1DTVgPoDCPDEoPq3ZPoDeeDtx0rD0eDPxDYDGbmDneDexDdkKfAk4GWrY4DXocfDGcIaGi4k3dDWgo4DG54xw0tuhDDEjEA34GCHnxDn2GA96oD964Ds=D9YjoD0pZ9Y7fAbkv2QaELU40OD09Pk4ibbc2Qz_f2mB7z31extGeq0oQD5a0YQ0DkGee7x3exjgGmBGt87qhxdhe5SYG_eiGedW=kDbfL10kzckKzCoqlNeAiP8sMBD_2DtD=m75dE5VYYkihe7DSCtaihujDQlsaGeQlpQYQq7q98IM0o4Qw5OE0i=5xx4D; ssxmod_itna2=1-Wqmx9D0iYQqGwxeKYKitGRIrD=G2SDm1x4BP01HD_xQ5Y08D6iDB4ulmTge0=MtqK7jrYh=YYOGDoD=r4yrsDFOTp3rs4GNE0Ijo3wo76GYfjxT5G1GqKp1e=YF4kvCKj7qM3kp2tj09GvRIAAAtGxe/k4dISLepxxq8e2VIuLyUTIU_4T4/uho3wD5alQ7mCG5qpLA3DdR7chehPuO5ntK0f=77iRMl_HRUkWU8Mx1dTXx9i6moaNUe9Tow/dNH1WKRP7/RZ=ORtrALu8g3uUnYFN6PTnX4qFX90h9w6_CO14hTwyFvf_H1pLiDlP3ZZPI23/BoO0obc0PZpCrKs20ro6Dt3ZxN5UxViIigrIErh=rBWt3/PSrKReYk2p0PiUefMDd4Z011i9OT5OGD8iKBoRiD8ffLBP3xr8RrQgTR75KKfUPiAK0FtxsULgi3_6DbOTm/bj3ruaQb6fYRtn3QI2RLm3sSp2KWuEu07im3W5zQRjtZtaP_uLWRVnIrrG_WoTgLe9Ki4m9cRxmKqYEkbEPWbbxKngYb0IPgeRWhuiA9DSM3cbT0xIAqI5qhDgtDSKr7XDg_7vW55jxvi_wDPvnwsem=7G=iGxjqGyCpAeeYD; sensorsdata2015jssdksession=%7B%22session_id%22%3A%2219e1aa38948131d03faa50c4a727b26061e51207360019e1aa389491988%22%2C%22first_session_time%22%3A1778563385672%2C%22latest_session_time%22%3A1778563464382%7D; _TDID_CK=1778563464384",
+      "color": "#2B5DE9",
+      "console_url": "https://bigmodel.cn/finance/overview",
+      "docs_url": "https://bigmodel.cn/dev/howuse/introduction",
+      "description": "智谱AI - GLM系列模型 (Cookie认证)"
+    }
+  },
   "settings": {
     "auto_refresh_interval": 300,
     "theme": "dark"

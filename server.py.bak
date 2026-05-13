@@ -1,0 +1,1062 @@
+#!/usr/bin/env python3
+"""AI Model Monitor - Backend Server
+提供配置管理、余额查询、用量追踪API
+"""
+
+import json
+import os
+import time
+import urllib.request
+import urllib.error
+import ssl
+import csv
+import io
+from http.server import HTTPServer, SimpleHTTPRequestHandler
+from threading import Lock
+from datetime import datetime, timedelta
+from collections import defaultdict
+
+# ============================================================
+# 配置管理
+# ============================================================
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
+USAGE_LOG_PATH = os.path.join(BASE_DIR, "usage_log.json")
+config_lock = Lock()
+usage_lock = Lock()
+
+def load_config():
+    with config_lock:
+        if os.path.exists(CONFIG_PATH):
+            with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+                return json.load(f)
+        return {"platforms": {}, "settings": {"auto_refresh_interval": 300, "theme": "dark"}}
+
+def save_config(cfg):
+    with config_lock:
+        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, indent=2, ensure_ascii=False)
+
+# ============================================================
+# 用量追踪模块
+# ============================================================
+
+def load_usage_log():
+    with usage_lock:
+        if os.path.exists(USAGE_LOG_PATH):
+            with open(USAGE_LOG_PATH, "r", encoding="utf-8") as f:
+                return json.load(f)
+        return {"records": [], "daily_stats": {}, "platform_stats": {}}
+
+def save_usage_log(data):
+    with usage_lock:
+        with open(USAGE_LOG_PATH, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+
+def add_usage_record(record):
+    log = load_usage_log()
+    record["timestamp"] = datetime.now().isoformat()
+    record["date"] = datetime.now().strftime("%Y-%m-%d")
+    record["hour"] = datetime.now().strftime("%H:00")
+    log["records"].append(record)
+
+    date = record["date"]
+    if date not in log["daily_stats"]:
+        log["daily_stats"][date] = {
+            "total_requests": 0, "total_input_tokens": 0,
+            "total_output_tokens": 0, "total_cost": 0, "platforms": {}
+        }
+    ds = log["daily_stats"][date]
+    ds["total_requests"] += 1
+    ds["total_input_tokens"] += record.get("input_tokens", 0)
+    ds["total_output_tokens"] += record.get("output_tokens", 0)
+    ds["total_cost"] += record.get("cost", 0)
+
+    pid = record.get("platform", "unknown")
+    if pid not in ds["platforms"]:
+        ds["platforms"][pid] = {"requests": 0, "input_tokens": 0, "output_tokens": 0, "cost": 0}
+    dsp = ds["platforms"][pid]
+    dsp["requests"] += 1
+    dsp["input_tokens"] += record.get("input_tokens", 0)
+    dsp["output_tokens"] += record.get("output_tokens", 0)
+    dsp["cost"] += record.get("cost", 0)
+
+    if pid not in log["platform_stats"]:
+        log["platform_stats"][pid] = {
+            "total_requests": 0, "total_input_tokens": 0,
+            "total_output_tokens": 0, "total_cost": 0, "models": {}
+        }
+    ps = log["platform_stats"][pid]
+    ps["total_requests"] += 1
+    ps["total_input_tokens"] += record.get("input_tokens", 0)
+    ps["total_output_tokens"] += record.get("output_tokens", 0)
+    ps["total_cost"] += record.get("cost", 0)
+
+    model = record.get("model", "unknown")
+    if model not in ps["models"]:
+        ps["models"][model] = {"requests": 0, "input_tokens": 0, "output_tokens": 0, "cost": 0}
+    psm = ps["models"][model]
+    psm["requests"] += 1
+    psm["input_tokens"] += record.get("input_tokens", 0)
+    psm["output_tokens"] += record.get("output_tokens", 0)
+    psm["cost"] += record.get("cost", 0)
+
+    cutoff = (datetime.now() - timedelta(days=30)).strftime("%Y-%m-%d")
+    log["records"] = [r for r in log["records"] if r.get("date", "") >= cutoff]
+    old_dates = [d for d in log["daily_stats"] if d < cutoff]
+    for d in old_dates:
+        del log["daily_stats"][d]
+    save_usage_log(log)
+    return record
+
+def get_usage_summary(days=7):
+    log = load_usage_log()
+    cutoff = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d")
+    summary = {
+        "period_days": days,
+        "total_requests": 0, "total_input_tokens": 0,
+        "total_output_tokens": 0, "total_cost": 0,
+        "daily": [], "by_platform": {}, "by_model": {},
+        "by_hour": defaultdict(lambda: {"requests": 0, "cost": 0}),
+    }
+    for date, ds in sorted(log["daily_stats"].items()):
+        if date >= cutoff:
+            summary["daily"].append({"date": date, **ds})
+            summary["total_requests"] += ds["total_requests"]
+            summary["total_input_tokens"] += ds["total_input_tokens"]
+            summary["total_output_tokens"] += ds["total_output_tokens"]
+            summary["total_cost"] += ds["total_cost"]
+            for pid, pdata in ds.get("platforms", {}).items():
+                if pid not in summary["by_platform"]:
+                    summary["by_platform"][pid] = {"requests": 0, "tokens": 0, "cost": 0}
+                summary["by_platform"][pid]["requests"] += pdata["requests"]
+                summary["by_platform"][pid]["tokens"] += pdata["input_tokens"] + pdata["output_tokens"]
+                summary["by_platform"][pid]["cost"] += pdata["cost"]
+
+    for pid, ps in log.get("platform_stats", {}).items():
+        for model, ms in ps.get("models", {}).items():
+            key = f"{pid}/{model}"
+            summary["by_model"][key] = ms
+
+    for r in log["records"]:
+        if r.get("date", "") >= cutoff:
+            h = r.get("hour", "00:00")
+            summary["by_hour"][h]["requests"] += 1
+            summary["by_hour"][h]["cost"] += r.get("cost", 0)
+
+    summary["by_hour"] = dict(summary["by_hour"])
+    return summary
+
+# ============================================================
+# HTTP 工具
+# ============================================================
+
+ssl_ctx = ssl.create_default_context()
+ssl_ctx.check_hostname = False
+ssl_ctx.verify_mode = ssl.CERT_NONE
+
+def http_get(url, headers, timeout=15):
+    req = urllib.request.Request(url, headers=headers)
+    try:
+        resp = urllib.request.urlopen(req, timeout=timeout, context=ssl_ctx)
+        data = resp.read().decode("utf-8")
+        return json.loads(data), resp.status
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", errors="replace") if e.fp else ""
+        return {"error": e.reason, "status": e.code, "body": body}, e.code
+    except Exception as e:
+        return {"error": str(e)}, 0
+
+def http_post(url, data, headers, timeout=15):
+    body = json.dumps(data).encode("utf-8")
+    req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    try:
+        resp = urllib.request.urlopen(req, timeout=timeout, context=ssl_ctx)
+        result = resp.read().decode("utf-8")
+        return json.loads(result), resp.status
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", errors="replace") if e.fp else ""
+        return {"error": e.reason, "status": e.code, "body": body}, e.code
+    except Exception as e:
+        return {"error": str(e)}, 0
+
+# ============================================================
+# 平台查询函数
+# ============================================================
+
+def query_deepseek(api_key):
+    url = "https://api.deepseek.com/user/balance"
+    data, code = http_get(url, {"Authorization": f"Bearer {api_key}"})
+    if code == 200 and "balance_infos" in data:
+        info = data["balance_infos"][0] if data["balance_infos"] else {}
+        return {
+            "success": True,
+            "balance": info.get("total_balance", 0),
+            "currency": info.get("currency", "CNY"),
+            "granted_balance": info.get("granted_balance", 0),
+            "topped_up_balance": info.get("topped_up_balance", 0),
+            "is_available": data.get("is_available", False),
+            "details": {
+                "总余额": f"¥{info.get('total_balance', 0)}",
+                "充值余额": f"¥{info.get('topped_up_balance', 0)}",
+                "赠送余额": f"¥{info.get('granted_balance', 0)}",
+                "状态": "可用" if data.get("is_available") else "不可用",
+            },
+            "raw": data
+        }
+    return {"success": False, "error": data.get("error", "查询失败"), "raw": data}
+
+
+def query_kimi(api_key):
+    url = "https://api.moonshot.cn/v1/users/me/balance"
+    data, code = http_get(url, {"Authorization": f"Bearer {api_key}"})
+    if code == 200 and data.get("status") == "success":
+        d = data.get("data", {})
+        balance = d.get("available_balance", 0)
+        voucher = d.get("voucher_balance", 0)
+        cash = d.get("cash_balance", 0)
+        return {
+            "success": True,
+            "balance": balance,
+            "voucher_balance": voucher,
+            "cash_balance": cash,
+            "currency": "CNY",
+            "details": {
+                "可用余额": f"¥{balance}",
+                "现金余额": f"¥{cash}",
+                "代金券余额": f"¥{voucher}",
+            },
+            "raw": data
+        }
+    return {"success": False, "error": data.get("error", data.get("message", "查询失败")), "raw": data}
+
+
+def query_glm(api_key):
+    # Try balance endpoints
+    endpoints = [
+        "https://open.bigmodel.cn/api/paas/v4/user/balance",
+        "https://open.bigmodel.cn/api/paas/v4/balance",
+    ]
+    for url in endpoints:
+        data, code = http_get(url, {"Authorization": f"Bearer {api_key}"})
+        if code == 200 and "error" not in data:
+            balance = data.get("balance", data.get("total_balance", data.get("available_balance", 0)))
+            return {
+                "success": True,
+                "balance": balance,
+                "currency": "CNY",
+                "details": {
+                    "余额": f"¥{balance}" if isinstance(balance, (int, float)) else str(balance),
+                },
+                "endpoint_used": url,
+                "raw": data
+            }
+    # Fallback: check key validity
+    user_url = "https://open.bigmodel.cn/api/paas/v4/user/info"
+    data, code = http_get(user_url, {"Authorization": f"Bearer {api_key}"})
+    if code == 200:
+        return {
+            "success": True,
+            "balance": "N/A",
+            "currency": "CNY",
+            "key_valid": True,
+            "details": {
+                "状态": "Key有效",
+                "提示": "余额请查看控制台",
+            },
+            "note": "智谱AI无公开余额API，请查看控制台",
+            "raw": data
+        }
+    return {
+        "success": False,
+        "error": data.get("error", "智谱AI无公开余额查询API"),
+        "note": "余额请登录 https://bigmodel.cn/finance/overview",
+        "raw": data
+    }
+
+
+def query_mimo(api_key):
+    url = "https://api.xiaomimimo.com/v1/models"
+    data, code = http_get(url, {"Authorization": f"Bearer {api_key}"})
+    if code == 200:
+        models = [m.get("id", "") for m in data.get("data", [])]
+        return {
+            "success": True,
+            "balance": "N/A",
+            "currency": "CNY",
+            "key_valid": True,
+            "details": {
+                "状态": "Key有效",
+                "可用模型": ", ".join(models[:5]) + ("..." if len(models) > 5 else ""),
+                "模型数量": str(len(models)),
+                "提示": "余额请查看控制台",
+            },
+            "note": "小米MiMo无余额查询API",
+            "raw": data
+        }
+    return {
+        "success": False,
+        "error": data.get("error", "Key无效或查询失败"),
+        "key_valid": False,
+        "raw": data
+    }
+
+
+def query_mimo_token_plan(api_key):
+    """MiMo Token Plan - 查询用量信息"""
+    url = "https://platform.xiaomimimo.com/api/v1/tokenPlan/usage"
+    data, code = http_get(url, {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json"
+    })
+    if code == 200 and not data.get("error"):
+        # Parse token plan usage response
+        total = data.get("total_tokens", data.get("total", 0))
+        used = data.get("used_tokens", data.get("used", 0))
+        remaining = data.get("remaining_tokens", data.get("remaining", 0))
+        plan = data.get("plan_name", data.get("plan", ""))
+        expire = data.get("expire_time", data.get("expires_at", ""))
+
+        # Try nested response format
+        if not total and "data" in data:
+            d = data["data"]
+            total = d.get("total_tokens", d.get("total", 0))
+            used = d.get("used_tokens", d.get("used", 0))
+            remaining = d.get("remaining_tokens", d.get("remaining", 0))
+            plan = d.get("plan_name", d.get("plan", plan))
+            expire = d.get("expire_time", d.get("expires_at", expire))
+
+        usage_pct = round(used / total * 100, 1) if total else 0
+
+        details = {
+            "套餐": str(plan) if plan else "N/A",
+            "总Token": f"{total:,}" if total else "N/A",
+            "已使用": f"{used:,}" if used else "N/A",
+            "剩余": f"{remaining:,}" if remaining else "N/A",
+            "使用率": f"{usage_pct}%",
+        }
+        if expire:
+            details["到期时间"] = str(expire)
+
+        # Per-model breakdown if available
+        models_usage = data.get("models_usage", data.get("model_usage", []))
+        if not models_usage and "data" in data:
+            models_usage = data["data"].get("models_usage", data["data"].get("model_usage", []))
+        if models_usage:
+            for mu in models_usage[:3]:
+                model_name = mu.get("model", mu.get("model_name", ""))
+                model_used = mu.get("used_tokens", mu.get("used", 0))
+                if model_name:
+                    details[f"模型 {model_name}"] = f"{model_used:,} tokens"
+
+        return {
+            "success": True,
+            "balance": remaining if remaining else "N/A",
+            "currency": "Tokens",
+            "key_valid": True,
+            "usage_total": total,
+            "usage_used": used,
+            "usage_remaining": remaining,
+            "usage_percent": usage_pct,
+            "plan_name": plan,
+            "expire_time": expire,
+            "details": details,
+            "raw": data
+        }
+
+    # Fallback: try models endpoint to verify key
+    fallback_url = "https://token-plan-cn.xiaomimimo.com/v1/models"
+    data2, code2 = http_get(fallback_url, {"Authorization": f"Bearer {api_key}"})
+    if code2 == 200:
+        return {
+            "success": True,
+            "balance": "N/A",
+            "currency": "Tokens",
+            "key_valid": True,
+            "details": {
+                "状态": "Key有效",
+                "提示": "用量接口暂不可用，请查看控制台",
+            },
+            "note": "Token Plan用量API暂不可用",
+            "raw": data
+        }
+    return {
+        "success": False,
+        "error": data.get("error", "Key无效或查询失败"),
+        "key_valid": False,
+        "raw": data
+    }
+
+
+def query_minimax(api_key):
+    url = "https://api.minimax.chat/v1/models"
+    data, code = http_get(url, {"Authorization": f"Bearer {api_key}"})
+    if code == 200 and "models" in data:
+        models = [m.get("model_name", m.get("id", "")) for m in data.get("models", [])]
+        return {
+            "success": True,
+            "balance": "N/A",
+            "currency": "CNY",
+            "key_valid": True,
+            "details": {
+                "状态": "Key有效",
+                "可用模型": ", ".join(models[:5]) + ("..." if len(models) > 5 else ""),
+                "模型数量": str(len(models)),
+                "提示": "余额请查看控制台",
+            },
+            "note": "MiniMax无余额查询API",
+            "raw": data
+        }
+    return {
+        "success": False,
+        "error": data.get("error", "Key无效或查询失败"),
+        "key_valid": False,
+        "raw": data
+    }
+
+
+# ============================================================
+# Cookie 认证查询函数
+# ============================================================
+
+def query_glm_cookie(cookie_value):
+    """GLM (智谱AI) - 通过浏览器Cookie查询用量报表"""
+    # 1. 查询账户报表（含余额、用量等完整信息）
+    url = "https://bigmodel.cn/api/biz/account/query-customer-account-report"
+    headers = {
+        "Cookie": cookie_value,
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Referer": "https://bigmodel.cn/finance/overview",
+        "Accept": "application/json, text/plain, */*",
+    }
+    data, code = http_get(url, headers, timeout=30)
+
+    if code == 200 and not data.get("error") and data.get("success", True) is not False:
+        # 智谱返回格式: { success: true, data: { ... } }
+        resp_data = data.get("data", data)
+        balance = resp_data.get("balance", resp_data.get("totalBalance", 0))
+        used = resp_data.get("usedBalance", resp_data.get("consumedBalance", 0))
+        grant_balance = resp_data.get("grantBalance", resp_data.get("giftBalance", 0))
+
+        # 尝试提取更详细的字段
+        if isinstance(resp_data, dict):
+            # 可能的字段映射
+            balance = resp_data.get("totalBalance",
+                       resp_data.get("balance",
+                       resp_data.get("availableBalance",
+                       resp_data.get("rechargeAmount", 0))))
+            used = resp_data.get("consumedBalance",
+                  resp_data.get("usedBalance",
+                  resp_data.get("totalConsumed", 0)))
+            grant_balance = resp_data.get("grantBalance",
+                           resp_data.get("giftBalance",
+                           resp_data.get("freeQuota", 0)))
+
+        details = {
+            "余额": f"¥{balance}" if isinstance(balance, (int, float)) else str(balance),
+            "已消耗": f"¥{used}" if isinstance(used, (int, float)) else str(used),
+            "赠送余额": f"¥{grant_balance}" if isinstance(grant_balance, (int, float)) else str(grant_balance),
+            "认证方式": "Cookie",
+        }
+
+        # 提取更多可用字段
+        for key in ["tokenBalance", "callCount", "modelList", "expireTime"]:
+            if key in resp_data and resp_data[key]:
+                label = {
+                    "tokenBalance": "Token余额",
+                    "callCount": "调用次数",
+                    "modelList": "模型列表",
+                    "expireTime": "到期时间",
+                }.get(key, key)
+                details[label] = str(resp_data[key])
+
+        return {
+            "success": True,
+            "balance": balance if isinstance(balance, (int, float)) else "N/A",
+            "currency": "CNY",
+            "details": details,
+            "auth_type": "cookie",
+            "raw": data
+        }
+
+    # 如果报表接口失败，尝试余额充足性检查接口
+    url2 = "https://bigmodel.cn/api/biz/account/getAccountBalanceEnough"
+    data2, code2 = http_get(url2, headers, timeout=15)
+    if code2 == 200 and not data2.get("error") and data2.get("success", True) is not False:
+        resp_data2 = data2.get("data", data2)
+        is_enough = resp_data2.get("isEnough", resp_data2.get("enough", None))
+        return {
+            "success": True,
+            "balance": "N/A",
+            "currency": "CNY",
+            "details": {
+                "余额充足": "是" if is_enough else "否" if is_enough is not None else "未知",
+                "认证方式": "Cookie",
+                "提示": "详细余额请查看控制台",
+            },
+            "note": "余额充足性检查通过，详细数据需查看控制台",
+            "auth_type": "cookie",
+            "raw": data2
+        }
+
+    # Extract GLM-specific error message
+    error_msg = data.get("msg", data.get("error", f"GLM Cookie已过期或无效 (HTTP {code})"))
+    return {
+        "success": False,
+        "error": error_msg,
+        "auth_type": "cookie",
+        "raw": data
+    }
+
+
+def query_minimax_cookie(cookie_value):
+    """MiniMax - 通过浏览器Cookie查询用量摘要"""
+    headers = {
+        "Cookie": cookie_value,
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Referer": "https://platform.minimaxi.com/user-center/payment/balance",
+        "Accept": "application/json, text/plain, */*",
+    }
+
+    # 1. 查询用量摘要
+    url = "https://platform.minimaxi.com/backend/account/token_plan/usage_summary"
+    data, code = http_get(url, headers, timeout=30)
+
+    if code == 200 and not data.get("error"):
+        resp_data = data.get("data", data)
+
+        # 提取用量信息
+        total = resp_data.get("total_tokens",
+               resp_data.get("totalQuota",
+               resp_data.get("total", 0)))
+        used = resp_data.get("used_tokens",
+              resp_data.get("usedQuota",
+              resp_data.get("used", 0)))
+        remaining = resp_data.get("remaining_tokens",
+                   resp_data.get("remainingQuota",
+                   resp_data.get("remaining",
+                   resp_data.get("balance", 0))))
+
+        # 尝试嵌套格式
+        if not total and isinstance(resp_data, dict):
+            for key in ["summary", "usage", "plan"]:
+                if key in resp_data and isinstance(resp_data[key], dict):
+                    d = resp_data[key]
+                    total = d.get("total_tokens", d.get("total", total))
+                    used = d.get("used_tokens", d.get("used", used))
+                    remaining = d.get("remaining_tokens", d.get("remaining", remaining))
+
+        usage_pct = round(used / total * 100, 1) if total else 0
+
+        details = {
+            "总配额": f"{total:,}" if total else "N/A",
+            "已使用": f"{used:,}" if used else "N/A",
+            "剩余": f"{remaining:,}" if remaining else "N/A",
+            "使用率": f"{usage_pct}%",
+            "认证方式": "Cookie",
+        }
+
+        # 提取更多字段
+        for key in ["planName", "expireTime", "packageName", "resourceType"]:
+            if key in resp_data and resp_data[key]:
+                label = {
+                    "planName": "套餐名称",
+                    "expireTime": "到期时间",
+                    "packageName": "资源包名称",
+                    "resourceType": "资源类型",
+                }.get(key, key)
+                details[label] = str(resp_data[key])
+
+        return {
+            "success": True,
+            "balance": remaining if remaining else "N/A",
+            "currency": "Tokens",
+            "usage_total": total,
+            "usage_used": used,
+            "usage_remaining": remaining,
+            "usage_percent": usage_pct,
+            "details": details,
+            "auth_type": "cookie",
+            "raw": data
+        }
+
+    # 2. 备选：查询Token Plan用量
+    url2 = "https://platform.minimaxi.com/backend/account/token_plan/usage"
+    data2, code2 = http_get(url2, headers, timeout=15)
+    if code2 == 200 and not data2.get("error"):
+        return {
+            "success": True,
+            "balance": "N/A",
+            "currency": "Tokens",
+            "details": {
+                "状态": "Cookie有效",
+                "认证方式": "Cookie",
+                "提示": "详细用量请查看控制台",
+            },
+            "auth_type": "cookie",
+            "raw": data2
+        }
+
+    # 3. 备选：Coding Plan 剩余量
+    url3 = "https://platform.minimaxi.com/v1/api/openplatform/coding_plan/remains"
+    data3, code3 = http_get(url3, headers, timeout=15)
+    if code3 == 200 and not data3.get("error"):
+        return {
+            "success": True,
+            "balance": "N/A",
+            "currency": "CNY",
+            "details": {
+                "状态": "Cookie有效",
+                "认证方式": "Cookie",
+                "Coding Plan": str(data3.get("data", data3)),
+            },
+            "auth_type": "cookie",
+            "raw": data3
+        }
+
+    # Extract MiniMax-specific error message
+    minimax_error = data.get("error",
+                    data.get("msg",
+                    data.get("message",
+                    f"MiniMax Cookie已过期或无效 (HTTP {code})")))
+    return {
+        "success": False,
+        "error": minimax_error,
+        "auth_type": "cookie",
+        "raw": data
+    }
+
+
+def test_cookie(platform_type, cookie_value):
+    """测试Cookie是否有效"""
+    if platform_type == "glm":
+        return query_glm_cookie(cookie_value)
+    elif platform_type == "minimax":
+        return query_minimax_cookie(cookie_value)
+    return {"success": False, "error": f"不支持Cookie认证的平台: {platform_type}"}
+
+
+QUERY_MAP = {
+    "deepseek": query_deepseek,
+    "kimi": query_kimi,
+    "glm": query_glm,
+    "glm_cookie": query_glm_cookie,
+    "mimo": query_mimo,
+    "mimo_token_plan": query_mimo_token_plan,
+    "minimax": query_minimax,
+    "minimax_cookie": query_minimax_cookie,
+}
+
+COOKIE_SUPPORTED = {"glm", "minimax"}
+
+# ============================================================
+# 预设平台配置
+# ============================================================
+
+PRESET_PLATFORMS = {
+    "deepseek": {
+        "name": "DeepSeek",
+        "type": "deepseek",
+        "color": "#4D6BFE",
+        "console_url": "https://platform.deepseek.com/account_detail",
+        "docs_url": "https://platform.deepseek.com/api-docs",
+        "balance_api": "https://api.deepseek.com/user/balance",
+        "description": "深度求索 - AI大模型",
+    },
+    "kimi": {
+        "name": "Kimi (Moonshot)",
+        "type": "kimi",
+        "color": "#6366f1",
+        "console_url": "https://platform.moonshot.cn/account",
+        "docs_url": "https://platform.moonshot.cn/docs",
+        "balance_api": "https://api.moonshot.cn/v1/users/me/balance",
+        "description": "月之暗面 - Kimi AI助手",
+    },
+    "glm": {
+        "name": "GLM (智谱AI)",
+        "type": "glm",
+        "color": "#2B5DE9",
+        "console_url": "https://bigmodel.cn/finance/overview",
+        "docs_url": "https://bigmodel.cn/dev/howuse/introduction",
+        "description": "智谱AI - GLM系列模型",
+    },
+    "mimo": {
+        "name": "Xiaomi MiMo",
+        "type": "mimo",
+        "color": "#FF6900",
+        "console_url": "https://platform.xiaomimimo.com/#/console/balance",
+        "docs_url": "https://platform.xiaomimimo.com",
+        "description": "小米MiMo - 按量付费",
+    },
+    "mimo_token_plan": {
+        "name": "MiMo Token Plan",
+        "type": "mimo_token_plan",
+        "color": "#E65100",
+        "console_url": "https://platform.xiaomimimo.com/#/console/balance",
+        "docs_url": "https://platform.xiaomimimo.com",
+        "usage_api": "https://platform.xiaomimimo.com/api/v1/tokenPlan/usage",
+        "description": "小米MiMo - Token套餐计划",
+    },
+    "minimax": {
+        "name": "MiniMax",
+        "type": "minimax",
+        "color": "#3B82F6",
+        "console_url": "https://platform.minimaxi.com/user-center/payment/balance",
+        "docs_url": "https://platform.minimaxi.com/docs/api",
+        "description": "MiniMax - AI大模型平台",
+    },
+}
+
+# ============================================================
+# HTTP Server
+# ============================================================
+
+class MonitorHandler(SimpleHTTPRequestHandler):
+
+    def log_message(self, fmt, *args):
+        if "/api/" in (args[0] if args else ""):
+            super().log_message(fmt, *args)
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.end_headers()
+
+    def do_GET(self):
+        path = self.path.split("?")[0]
+        if path == "/" or path == "/index.html":
+            self._serve_file("index.html", "text/html")
+        elif path == "/style.css":
+            self._serve_file("style.css", "text/css")
+        elif path == "/app.js":
+            self._serve_file("app.js", "application/javascript")
+        elif path == "/api/config":
+            self._json_response(load_config())
+        elif path == "/api/presets":
+            self._json_response(PRESET_PLATFORMS)
+        elif path == "/api/check-all":
+            self._handle_check_all()
+        elif path.startswith("/api/usage"):
+            self._handle_usage_get()
+        elif path.startswith("/logos/"):
+            self._serve_static(path)
+        else:
+            self.send_error(404)
+
+    def do_POST(self):
+        path = self.path.split("?")[0]
+        if path == "/api/config":
+            self._handle_save_config()
+        elif path == "/api/config/platform":
+            self._handle_save_platform()
+        elif path == "/api/config/platform/delete":
+            self._handle_delete_platform()
+        elif path == "/api/balance/check":
+            self._handle_check_platform()
+        elif path == "/api/cookie/test":
+            self._handle_cookie_test()
+        elif path == "/api/usage/log":
+            self._handle_usage_log()
+        elif path == "/api/usage/clear":
+            self._handle_usage_clear()
+        elif path == "/api/usage/export":
+            self._handle_usage_export()
+        else:
+            self.send_error(404)
+
+    def _serve_static(self, path):
+        filepath = os.path.join(BASE_DIR, path.lstrip("/"))
+        if os.path.exists(filepath) and os.path.isfile(filepath):
+            ext = filepath.split(".")[-1].lower()
+            ct = {"ico": "image/x-icon", "png": "image/png", "svg": "image/svg+xml",
+                  "jpg": "image/jpeg", "jpeg": "image/jpeg"}.get(ext, "application/octet-stream")
+            with open(filepath, "rb") as f:
+                content = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", ct)
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.end_headers()
+            self.wfile.write(content)
+        else:
+            self.send_error(404)
+
+    def _serve_file(self, filename, content_type):
+        filepath = os.path.join(BASE_DIR, filename)
+        if os.path.exists(filepath):
+            with open(filepath, "r", encoding="utf-8") as f:
+                content = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", f"{content_type}; charset=utf-8")
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            self.wfile.write(content.encode("utf-8"))
+        else:
+            self.send_error(404, f"{filename} not found")
+
+    def _json_response(self, data, status=200):
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _read_body(self):
+        length = int(self.headers.get("Content-Length", 0))
+        if length > 0:
+            return json.loads(self.rfile.read(length))
+        return {}
+
+    def _handle_save_config(self):
+        body = self._read_body()
+        cfg = load_config()
+        if "settings" in body:
+            cfg["settings"].update(body["settings"])
+        if "platforms" in body:
+            for pid, pdata in body["platforms"].items():
+                if pid in cfg["platforms"]:
+                    cfg["platforms"][pid].update(pdata)
+                else:
+                    cfg["platforms"][pid] = pdata
+        save_config(cfg)
+        self._json_response({"success": True, "message": "配置已保存"})
+
+    def _handle_save_platform(self):
+        body = self._read_body()
+        pid = body.get("id")
+        if not pid:
+            self._json_response({"success": False, "error": "缺少平台ID"}, 400)
+            return
+        cfg = load_config()
+        if pid not in cfg["platforms"]:
+            cfg["platforms"][pid] = {
+                "name": body.get("name", pid),
+                "enabled": True,
+                "api_key": body.get("api_key", ""),
+                "base_url": body.get("base_url", ""),
+                "color": body.get("color", "#888"),
+                "console_url": body.get("console_url", ""),
+                "docs_url": body.get("docs_url", ""),
+                "description": body.get("description", ""),
+                "auth_type": body.get("auth_type", "api_key"),
+                "cookie": body.get("cookie", ""),
+            }
+        else:
+            for key in ["name", "enabled", "api_key", "base_url", "color",
+                         "console_url", "docs_url", "description",
+                         "auth_type", "cookie"]:
+                if key in body:
+                    cfg["platforms"][pid][key] = body[key]
+        save_config(cfg)
+        self._json_response({"success": True, "message": f"平台 {pid} 配置已保存"})
+
+    def _handle_delete_platform(self):
+        body = self._read_body()
+        pid = body.get("id")
+        if not pid:
+            self._json_response({"success": False, "error": "缺少平台ID"}, 400)
+            return
+        cfg = load_config()
+        if pid in cfg["platforms"]:
+            del cfg["platforms"][pid]
+            save_config(cfg)
+            self._json_response({"success": True, "message": f"平台 {pid} 已删除"})
+        else:
+            self._json_response({"success": False, "error": f"平台 {pid} 不存在"}, 404)
+
+    def _handle_check_platform(self):
+        body = self._read_body()
+        pid = body.get("platform_id")
+        if not pid:
+            self._json_response({"success": False, "error": "缺少平台ID"}, 400)
+            return
+        cfg = load_config()
+        platform = cfg["platforms"].get(pid)
+        if not platform:
+            self._json_response({"success": False, "error": f"平台 {pid} 未配置"}, 404)
+            return
+
+        auth_type = platform.get("auth_type", "api_key")
+        api_key = platform.get("api_key", "")
+        cookie = platform.get("cookie", "")
+
+        # 决定查询函数
+        if auth_type == "cookie" and cookie:
+            query_key = f"{pid}_cookie"
+            query_fn = QUERY_MAP.get(query_key)
+            if query_fn:
+                result = query_fn(cookie)
+            elif pid in COOKIE_SUPPORTED:
+                # 回退到通用cookie查询
+                result = test_cookie(pid, cookie)
+            else:
+                self._json_response({"success": False, "error": f"平台 {pid} 不支持Cookie认证"})
+                return
+        else:
+            if not api_key:
+                self._json_response({"success": False, "error": "未配置API Key", "needs_key": True})
+                return
+            query_fn = QUERY_MAP.get(pid)
+            if not query_fn:
+                self._json_response({"success": False, "error": f"不支持的平台: {pid}"})
+                return
+            result = query_fn(api_key)
+
+        result["platform_id"] = pid
+        result["platform_name"] = platform.get("name", pid)
+        result["timestamp"] = datetime.now().isoformat()
+        result["auth_type"] = auth_type
+        # Log usage record
+        if result.get("success"):
+            add_usage_record({
+                "platform": pid,
+                "model": "balance_check",
+                "input_tokens": 0,
+                "output_tokens": 0,
+                "cost": 0,
+                "status": "success",
+                "note": f"余额查询 ({auth_type}): {result.get('balance', 'N/A')}",
+            })
+        self._json_response(result)
+
+    def _handle_check_all(self):
+        cfg = load_config()
+        results = []
+        for pid, platform in cfg["platforms"].items():
+            if not platform.get("enabled", False):
+                continue
+
+            auth_type = platform.get("auth_type", "api_key")
+            api_key = platform.get("api_key", "")
+            cookie = platform.get("cookie", "")
+
+            # 决定查询函数
+            if auth_type == "cookie" and cookie:
+                query_key = f"{pid}_cookie"
+                query_fn = QUERY_MAP.get(query_key)
+                if query_fn:
+                    result = query_fn(cookie)
+                elif pid in COOKIE_SUPPORTED:
+                    result = test_cookie(pid, cookie)
+                else:
+                    results.append({
+                        "platform_id": pid,
+                        "platform_name": platform.get("name", pid),
+                        "success": False,
+                        "error": f"平台 {pid} 不支持Cookie认证",
+                    })
+                    continue
+            else:
+                if not api_key:
+                    results.append({
+                        "platform_id": pid,
+                        "platform_name": platform.get("name", pid),
+                        "success": False,
+                        "error": "未配置API Key",
+                        "needs_key": True
+                    })
+                    continue
+                query_fn = QUERY_MAP.get(pid)
+                if not query_fn:
+                    results.append({
+                        "platform_id": pid,
+                        "platform_name": platform.get("name", pid),
+                        "success": False,
+                        "error": f"不支持的平台: {pid}"
+                    })
+                    continue
+                result = query_fn(api_key)
+
+            result["platform_id"] = pid
+            result["platform_name"] = platform.get("name", pid)
+            result["timestamp"] = datetime.now().isoformat()
+            result["auth_type"] = auth_type
+            results.append(result)
+        self._json_response({"results": results, "timestamp": datetime.now().isoformat()})
+
+    def _handle_cookie_test(self):
+        body = self._read_body()
+        platform_type = body.get("platform_type", "")
+        cookie_value = body.get("cookie", "")
+        if not platform_type or not cookie_value:
+            self._json_response({"success": False, "error": "缺少 platform_type 或 cookie"}, 400)
+            return
+        result = test_cookie(platform_type, cookie_value)
+        result["platform_type"] = platform_type
+        self._json_response(result)
+
+    def _handle_usage_get(self):
+        from urllib.parse import urlparse, parse_qs
+        parsed = urlparse(self.path)
+        params = parse_qs(parsed.query)
+        days = int(params.get("days", ["7"])[0])
+        days = min(days, 30)
+        summary = get_usage_summary(days)
+        self._json_response(summary)
+
+    def _handle_usage_log(self):
+        body = self._read_body()
+        if not body.get("platform"):
+            self._json_response({"success": False, "error": "缺少 platform 字段"}, 400)
+            return
+        record = add_usage_record({
+            "platform": body["platform"],
+            "model": body.get("model", "unknown"),
+            "input_tokens": body.get("input_tokens", 0),
+            "output_tokens": body.get("output_tokens", 0),
+            "cost": body.get("cost", 0),
+            "latency_ms": body.get("latency_ms", 0),
+            "status": body.get("status", "success"),
+            "note": body.get("note", ""),
+        })
+        self._json_response({"success": True, "record": record})
+
+    def _handle_usage_clear(self):
+        save_usage_log({"records": [], "daily_stats": {}, "platform_stats": {}})
+        self._json_response({"success": True, "message": "用量数据已清空"})
+
+    def _handle_usage_export(self):
+        body = self._read_body()
+        days = body.get("days", 30)
+        log = load_usage_log()
+        cutoff = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d")
+        records = [r for r in log["records"] if r.get("date", "") >= cutoff]
+        output = io.StringIO()
+        writer = csv.DictWriter(output, fieldnames=[
+            "timestamp", "date", "platform", "model", "input_tokens",
+            "output_tokens", "cost", "latency_ms", "status", "note"
+        ])
+        writer.writeheader()
+        for r in records:
+            writer.writerow({k: r.get(k, "") for k in writer.fieldnames})
+        self.send_response(200)
+        self.send_header("Content-Type", "text/csv; charset=utf-8")
+        self.send_header("Content-Disposition", f'attachment; filename="usage_{datetime.now().strftime("%Y%m%d")}.csv"')
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        self.wfile.write(output.getvalue().encode("utf-8-sig"))
+
+
+class ReusableHTTPServer(HTTPServer):
+    allow_reuse_address = True
+    allow_reuse_port = True
+
+def main():
+    port = int(os.environ.get("PORT", 9120))
+    server = ReusableHTTPServer(("0.0.0.0", port), MonitorHandler)
+    print(f"AI Model Monitor Server running on http://0.0.0.0:{port}")
+    print(f"Dashboard: http://localhost:{port}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nServer stopped")
+        server.server_close()
+
+if __name__ == "__main__":
+    main()
